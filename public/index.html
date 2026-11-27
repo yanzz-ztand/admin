@@ -1,0 +1,385 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>GG Token Admin</title>
+<style>
+  :root {
+    --bg: #f5f6f8;
+    --card: #ffffff;
+    --border: #e7e9ec;
+    --text: #1b1f24;
+    --muted: #6b7280;
+    --accent: #2563eb;
+    --danger: #dc2626;
+    --radius: 14px;
+    --shadow: 0 1px 3px rgba(0,0,0,0.06), 0 1px 2px rgba(0,0,0,0.04);
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+  }
+  header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 18px 24px;
+    background: var(--card);
+    border-bottom: 1px solid var(--border);
+    position: sticky;
+    top: 0;
+    z-index: 10;
+  }
+  header h1 { font-size: 17px; margin: 0; font-weight: 600; }
+  main { max-width: 820px; margin: 0 auto; padding: 24px 16px 80px; }
+  .btn {
+    border: none;
+    border-radius: 10px;
+    padding: 10px 16px;
+    font-size: 14px;
+    font-weight: 500;
+    cursor: pointer;
+    background: var(--accent);
+    color: #fff;
+  }
+  .btn.secondary { background: #f1f2f4; color: var(--text); }
+  .btn.danger { background: var(--danger); color: #fff; }
+  .card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    box-shadow: var(--shadow);
+    padding: 16px 18px;
+    margin-bottom: 12px;
+    position: relative;
+  }
+  .row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+  .owner { font-weight: 600; font-size: 15px; }
+  .tok { font-family: ui-monospace, Menlo, monospace; font-size: 13px; color: var(--muted); margin-top: 4px; }
+  .meta { display: flex; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
+  .badge {
+    font-size: 12px;
+    padding: 3px 9px;
+    border-radius: 999px;
+    background: #f1f2f4;
+    color: var(--muted);
+  }
+  .badge.ok { background: #dcfce7; color: #166534; }
+  .badge.warn { background: #fef3c7; color: #92400e; }
+  .badge.bad { background: #fee2e2; color: #991b1b; }
+  .dots { background: none; border: none; font-size: 20px; cursor: pointer; color: var(--muted); padding: 4px 8px; border-radius: 8px; }
+  .dots:hover { background: #f1f2f4; }
+  .menu {
+    position: absolute;
+    right: 14px;
+    top: 44px;
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    box-shadow: var(--shadow);
+    overflow: hidden;
+    z-index: 20;
+    min-width: 180px;
+    display: none;
+  }
+  .menu button {
+    display: block;
+    width: 100%;
+    text-align: left;
+    padding: 10px 14px;
+    background: none;
+    border: none;
+    font-size: 14px;
+    cursor: pointer;
+  }
+  .menu button:hover { background: #f5f6f8; }
+  .menu button.danger { color: var(--danger); }
+  .overlay {
+    position: fixed; inset: 0; background: rgba(0,0,0,0.35);
+    display: flex; align-items: center; justify-content: center;
+    z-index: 100;
+  }
+  .modal {
+    background: var(--card); border-radius: 16px; padding: 22px;
+    width: 92%; max-width: 380px;
+  }
+  .modal h3 { margin: 0 0 14px; font-size: 16px; }
+  .field { margin-bottom: 12px; }
+  .field label { display: block; font-size: 13px; color: var(--muted); margin-bottom: 5px; }
+  .field input {
+    width: 100%; padding: 9px 11px; border-radius: 9px;
+    border: 1px solid var(--border); font-size: 14px;
+  }
+  .modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+  .empty { text-align: center; color: var(--muted); padding: 60px 0; font-size: 14px; }
+  .device-list { margin-top: 10px; font-size: 13px; color: var(--muted); }
+  .device-list div { padding: 4px 0; border-top: 1px dashed var(--border); }
+  #loginScreen { display: flex; min-height: 100vh; align-items: center; justify-content: center; }
+</style>
+</head>
+<body>
+
+<div id="loginScreen">
+  <div class="modal">
+    <h3>Masuk Admin</h3>
+    <div class="field">
+      <label>Admin Key</label>
+      <input id="adminKeyInput" type="password" placeholder="Masukkan admin key" />
+    </div>
+    <div class="modal-actions">
+      <button class="btn" onclick="login()">Masuk</button>
+    </div>
+  </div>
+</div>
+
+<div id="app" style="display:none">
+  <header>
+    <h1>GG Token Admin</h1>
+    <button class="btn" onclick="openAddModal()">+ Tambah</button>
+  </header>
+  <main id="list"></main>
+</div>
+
+<div id="modalRoot"></div>
+
+<script>
+let ADMIN_KEY = localStorage.getItem("gg_admin_key") || "";
+let tokens = [];
+let openMenuId = null;
+
+function login() {
+  const v = document.getElementById("adminKeyInput").value.trim();
+  if (!v) return;
+  ADMIN_KEY = v;
+  localStorage.setItem("gg_admin_key", v);
+  boot();
+}
+
+async function api(path, options = {}) {
+  const res = await fetch(path, {
+    ...options,
+    headers: {
+      "Content-Type": "application/json",
+      "x-admin-key": ADMIN_KEY,
+      ...(options.headers || {}),
+    },
+  });
+  const data = await res.json().catch(() => ({}));
+  if (res.status === 401) {
+    localStorage.removeItem("gg_admin_key");
+    document.getElementById("app").style.display = "none";
+    document.getElementById("loginScreen").style.display = "flex";
+    throw new Error("Admin key salah");
+  }
+  if (!res.ok) throw new Error(data.message || "Request gagal");
+  return data;
+}
+
+function fmtDate(ms) {
+  if (!ms) return "Tanpa batas";
+  const d = new Date(ms);
+  return d.toLocaleDateString("id-ID", { day: "2-digit", month: "short", year: "numeric" });
+}
+
+function expBadge(t) {
+  if (!t.expires_at) return '<span class="badge">Tanpa batas</span>';
+  const left = t.expires_at - Date.now();
+  if (left <= 0) return '<span class="badge bad">Kedaluwarsa</span>';
+  if (left < 3 * 24 * 60 * 60 * 1000) return '<span class="badge warn">Segera habis</span>';
+  return '<span class="badge ok">Aktif</span>';
+}
+
+function render() {
+  const list = document.getElementById("list");
+  if (!tokens.length) {
+    list.innerHTML = '<div class="empty">Belum ada token. Klik "+ Tambah" untuk membuat.</div>';
+    return;
+  }
+  list.innerHTML = tokens.map(t => `
+    <div class="card">
+      <div class="row">
+        <div>
+          <div class="owner">${escapeHtml(t.owner)}</div>
+          <div class="tok">${t.token}</div>
+          <div class="meta">
+            ${expBadge(t)}
+            <span class="badge">${(t.devices||[]).length}/${t.max_devices} perangkat</span>
+            <span class="badge">exp: ${fmtDate(t.expires_at)}</span>
+          </div>
+        </div>
+        <button class="dots" onclick="toggleMenu(event,'${t.token}')">⋮</button>
+      </div>
+      <div class="menu" id="menu-${t.token}">
+        <button onclick="viewDetail('${t.token}')">Lihat detail (database)</button>
+        <button onclick="openRenameModal('${t.token}')">Rename owner</button>
+        <button onclick="openExpModal('${t.token}')">Atur expired</button>
+        <button onclick="openDevicesModal('${t.token}')">Atur max perangkat</button>
+        <button onclick="resetDevices('${t.token}')">Reset perangkat</button>
+        <button class="danger" onclick="removeToken('${t.token}')">Hapus token</button>
+      </div>
+    </div>
+  `).join("");
+}
+
+function escapeHtml(s) {
+  return (s || "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+}
+
+function toggleMenu(e, token) {
+  e.stopPropagation();
+  document.querySelectorAll(".menu").forEach(m => m.style.display = "none");
+  const el = document.getElementById("menu-" + token);
+  el.style.display = el.style.display === "block" ? "none" : "block";
+}
+document.addEventListener("click", () => document.querySelectorAll(".menu").forEach(m => m.style.display = "none"));
+
+function closeModal() { document.getElementById("modalRoot").innerHTML = ""; }
+
+function openAddModal() {
+  document.getElementById("modalRoot").innerHTML = `
+    <div class="overlay" onclick="if(event.target===this) closeModal()">
+      <div class="modal">
+        <h3>Tambah Token</h3>
+        <div class="field"><label>Owner</label><input id="f_owner" placeholder="Nama pemilik" /></div>
+        <div class="field"><label>Token (kosongkan utk acak)</label><input id="f_token" placeholder="Opsional" /></div>
+        <div class="field"><label>Max perangkat</label><input id="f_max" type="number" value="1" min="1" /></div>
+        <div class="field"><label>Expired (tanggal, kosongkan = tanpa batas)</label><input id="f_exp" type="date" /></div>
+        <div class="modal-actions">
+          <button class="btn secondary" onclick="closeModal()">Batal</button>
+          <button class="btn" onclick="submitAdd()">Simpan</button>
+        </div>
+      </div>
+    </div>`;
+}
+
+async function submitAdd() {
+  const owner = document.getElementById("f_owner").value.trim();
+  const token = document.getElementById("f_token").value.trim();
+  const max_devices = document.getElementById("f_max").value;
+  const expVal = document.getElementById("f_exp").value;
+  const expires_at = expVal ? new Date(expVal + "T23:59:59").getTime() : null;
+  if (!owner) return alert("Owner wajib diisi");
+  try {
+    await api("/api/tokens", { method: "POST", body: JSON.stringify({ owner, token, max_devices, expires_at }) });
+    closeModal();
+    await loadTokens();
+  } catch (e) { alert(e.message); }
+}
+
+function viewDetail(token) {
+  const t = tokens.find(x => x.token === token);
+  const devices = (t.devices || []).map(d => `<div>${d.device_id} &middot; IP ${d.ip}</div>`).join("") || "<div>Belum ada perangkat terdaftar</div>";
+  document.getElementById("modalRoot").innerHTML = `
+    <div class="overlay" onclick="if(event.target===this) closeModal()">
+      <div class="modal">
+        <h3>Detail Token</h3>
+        <div class="field"><label>Owner</label><input value="${escapeHtml(t.owner)}" disabled /></div>
+        <div class="field"><label>Token</label><input value="${t.token}" disabled /></div>
+        <div class="field"><label>Database (perangkat)</label>${devices}</div>
+        <div class="modal-actions"><button class="btn secondary" onclick="closeModal()">Tutup</button></div>
+      </div>
+    </div>`;
+}
+
+function openRenameModal(token) {
+  const t = tokens.find(x => x.token === token);
+  document.getElementById("modalRoot").innerHTML = `
+    <div class="overlay" onclick="if(event.target===this) closeModal()">
+      <div class="modal">
+        <h3>Rename Owner</h3>
+        <div class="field"><label>Owner baru</label><input id="f_rename" value="${escapeHtml(t.owner)}" /></div>
+        <div class="modal-actions">
+          <button class="btn secondary" onclick="closeModal()">Batal</button>
+          <button class="btn" onclick="submitRename('${token}')">Simpan</button>
+        </div>
+      </div>
+    </div>`;
+}
+async function submitRename(token) {
+  const owner = document.getElementById("f_rename").value.trim();
+  if (!owner) return;
+  await api("/api/tokens/" + token, { method: "PATCH", body: JSON.stringify({ owner }) });
+  closeModal();
+  await loadTokens();
+}
+
+function openExpModal(token) {
+  const t = tokens.find(x => x.token === token);
+  const val = t.expires_at ? new Date(t.expires_at).toISOString().slice(0,10) : "";
+  document.getElementById("modalRoot").innerHTML = `
+    <div class="overlay" onclick="if(event.target===this) closeModal()">
+      <div class="modal">
+        <h3>Atur Expired</h3>
+        <div class="field"><label>Tanggal expired (kosongkan = tanpa batas)</label><input id="f_exp2" type="date" value="${val}" /></div>
+        <div class="modal-actions">
+          <button class="btn secondary" onclick="closeModal()">Batal</button>
+          <button class="btn" onclick="submitExp('${token}')">Simpan</button>
+        </div>
+      </div>
+    </div>`;
+}
+async function submitExp(token) {
+  const v = document.getElementById("f_exp2").value;
+  const expires_at = v ? new Date(v + "T23:59:59").getTime() : null;
+  await api("/api/tokens/" + token, { method: "PATCH", body: JSON.stringify({ expires_at }) });
+  closeModal();
+  await loadTokens();
+}
+
+function openDevicesModal(token) {
+  const t = tokens.find(x => x.token === token);
+  document.getElementById("modalRoot").innerHTML = `
+    <div class="overlay" onclick="if(event.target===this) closeModal()">
+      <div class="modal">
+        <h3>Max Perangkat</h3>
+        <div class="field"><label>Jumlah maksimal perangkat</label><input id="f_max2" type="number" min="1" value="${t.max_devices}" /></div>
+        <div class="modal-actions">
+          <button class="btn secondary" onclick="closeModal()">Batal</button>
+          <button class="btn" onclick="submitMax('${token}')">Simpan</button>
+        </div>
+      </div>
+    </div>`;
+}
+async function submitMax(token) {
+  const max_devices = document.getElementById("f_max2").value;
+  await api("/api/tokens/" + token, { method: "PATCH", body: JSON.stringify({ max_devices }) });
+  closeModal();
+  await loadTokens();
+}
+
+async function resetDevices(token) {
+  if (!confirm("Reset semua perangkat terdaftar untuk token ini?")) return;
+  await api("/api/tokens/" + token, { method: "PATCH", body: JSON.stringify({ reset_devices: true }) });
+  await loadTokens();
+}
+
+async function removeToken(token) {
+  if (!confirm("Hapus token ini secara permanen?")) return;
+  await api("/api/tokens/" + token, { method: "DELETE" });
+  await loadTokens();
+}
+
+async function loadTokens() {
+  try {
+    const data = await api("/api/tokens");
+    tokens = data.tokens || [];
+    render();
+  } catch (e) {
+    console.error(e);
+  }
+}
+
+function boot() {
+  document.getElementById("loginScreen").style.display = "none";
+  document.getElementById("app").style.display = "block";
+  loadTokens();
+}
+
+if (ADMIN_KEY) boot();
+</script>
+</body>
+</html>
